@@ -1,0 +1,17 @@
+{
+  "name": "elt-warehouse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A small analytics warehouse that builds itself, tests itself, and reports what breaks if you change a model. dbt-shaped, zero dependencies, runs on node:sqlite.",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node src/cli.mjs build",
+    "test": "node scripts/test.mjs",
+    "data-test": "node src/cli.mjs test",
+    "docs": "node src/cli.mjs docs",
+    "freshness": "node src/cli.mjs freshness",
+    "check": "node scripts/test.mjs && node src/cli.mjs build --memory"
+  }
+}

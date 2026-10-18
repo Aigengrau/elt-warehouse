@@ -1,0 +1,9 @@
+product_sku,product_name,category,list_price,unit_cost,loaded_at
+LMP-100,"Desk lamp, matte black",Lighting,39.90,24.10,2026-10-18T06:00:00Z
+LMP-104,"LED strip 5m, warm white",Lighting,24.00,14.50,2026-10-18T06:00:00Z
+LMP-110,"Pendant lamp, brass",Lighting,119.00,78.00,2026-10-18T06:00:00Z
+FRN-102,"Oak shelf 80cm",Furniture,89.00,61.00,2026-10-18T06:00:00Z
+FRN-103,"Felt chair pad, set of 4",Furniture,7.25,3.10,2026-10-18T06:00:00Z
+FRN-108,"Oak shelf 120cm",Furniture,124.00,86.50,2026-10-18T06:00:00Z
+FIT-105,"Cable tray 1m, steel",Fittings,12.75,7.40,2026-10-18T06:00:00Z
+FIT-106,"Cable clip 8mm, pack of 100",Fittings,4.50,1.95,2026-10-18T06:00:00Z

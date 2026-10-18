@@ -1,0 +1,7 @@
+customer_code,customer_name,country,signed_up_at,loaded_at
+CUST-0001,"Northwind Supplies Ltd",DE,2024-03-11,2026-10-18T06:00:00Z
+CUST-0002,"Meridian Retail SARL",FR,2024-07-02,2026-10-18T06:00:00Z
+CUST-0003,"Takahashi Trading KK",JP,2025-01-20,2026-10-18T06:00:00Z
+CUST-0004,"Alpine Distribution AG",CH,2025-06-05,2026-10-18T06:00:00Z
+CUST-0005,"Harbour & Co",GB,2025-11-14,2026-10-18T06:00:00Z
+CUST-0005,"Harbour and Co",GB,2025-11-14,2026-10-18T06:00:00Z

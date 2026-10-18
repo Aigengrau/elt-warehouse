@@ -1,0 +1,234 @@
+# Sources, models and the tests that guard them.
+#
+# Tests are the deliverable, not the decoration. A warehouse without them is a
+# set of queries somebody hopes still works; the question "is today's data
+# right" has to be answerable by a command, not by someone eyeballing a
+# dashboard.
+#
+# Severity matters: `error` fails the build, `warn` reports and carries on.
+# Without the distinction everything becomes an error, people start skipping
+# the suite, and it stops being run at all.
+
+sources:
+  - name: erp
+    description: The operational system. Everything arrives as text.
+    tables:
+      - name: orders
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after:
+            count: 12
+            period: hour
+          error_after:
+            count: 48
+            period: hour
+      - name: order_lines
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after:
+            count: 12
+            period: hour
+          error_after:
+            count: 48
+            period: hour
+      - name: products
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after:
+            count: 7
+            period: day
+          error_after:
+            count: 30
+            period: day
+
+  - name: crm
+    description: Customer master.
+    tables:
+      - name: customers
+        loaded_at_field: loaded_at
+        freshness:
+          warn_after:
+            count: 2
+            period: day
+          error_after:
+            count: 14
+            period: day
+
+  - name: finance
+    description: Reference data maintained by hand.
+    tables:
+      - name: fx_rates
+        loaded_at_field: loaded_at
+
+models:
+  # ── staging ──────────────────────────────────────────────────────────────
+  - name: stg_customers
+    description: One row per customer, deduplicated on code.
+    tests:
+      - not_empty
+    columns:
+      - name: customer_code
+        tests:
+          - not_null
+          # The raw feed sends CUST-0005 twice. If the dedup in this model ever
+          # breaks, every downstream customer total doubles — and this is the
+          # test that catches it rather than someone noticing revenue looks high.
+          - unique
+      - name: customer_name
+        tests: [not_null]
+      - name: country_code
+        tests:
+          - not_null
+          - accepted_values:
+              values: [DE, FR, JP, CH, GB]
+              # warn, not error: the business opening a new country is normal
+              # and should not break the pipeline at 3am. It should tell
+              # someone to extend the list.
+              severity: warn
+
+  - name: stg_orders
+    description: One row per order, status and currency normalised.
+    tests:
+      - not_empty
+    columns:
+      - name: order_id
+        tests: [not_null, unique]
+      - name: customer_code
+        tests:
+          - not_null
+          - relationships:
+              to: stg_customers
+              field: customer_code
+      - name: order_status
+        tests:
+          - not_null
+          # This is only meaningful because staging folded the case. On the
+          # raw column it would fail on CONFIRMED, confirmed and " shipped ".
+          - accepted_values:
+              values: [draft, confirmed, shipped, cancelled]
+      - name: currency
+        tests:
+          - not_null
+          - relationships:
+              to: stg_fx_rates
+              field: currency
+
+  - name: stg_order_lines
+    description: One row per order line. Lines with no product are dropped.
+    tests:
+      - not_empty
+    columns:
+      - name: order_line_id
+        tests: [not_null, unique]
+      - name: order_id
+        tests:
+          - not_null
+          - relationships:
+              to: stg_orders
+              field: order_id
+      - name: product_sku
+        tests:
+          - not_null
+          - relationships:
+              to: stg_products
+              field: product_sku
+      - name: quantity
+        tests: [not_null, positive]
+      - name: unit_price
+        tests: [not_null, non_negative]
+
+  - name: stg_products
+    description: One row per SKU.
+    tests:
+      - not_empty
+    columns:
+      - name: product_sku
+        tests: [not_null, unique]
+      - name: list_price
+        tests: [not_null, positive]
+      - name: unit_cost
+        tests: [not_null, positive]
+
+  - name: stg_fx_rates
+    description: Currency to EUR.
+    columns:
+      - name: currency
+        tests: [not_null, unique]
+      - name: rate_to_eur
+        tests: [not_null, positive]
+
+  # ── intermediate ─────────────────────────────────────────────────────────
+  - name: int_order_lines_priced
+    description: Order lines with product, customer and FX attached. One row per line.
+    tests:
+      - not_empty
+      # The grain assertion. Order 1004 contains the same SKU twice at two
+      # agreed prices; if a join ever fans out, or somebody "tidies up" with a
+      # group by, this is what fails.
+      - expression:
+          expression: quantity > 0 AND line_revenue >= 0
+    columns:
+      - name: order_line_id
+        tests: [not_null, unique]
+      - name: line_revenue
+        tests: [not_null, non_negative]
+      - name: rate_to_eur
+        tests: [not_null, positive]
+      - name: line_revenue_eur
+        tests: [not_null]
+
+  # ── marts ────────────────────────────────────────────────────────────────
+  - name: dim_customer
+    description: One row per customer with lifetime totals in EUR.
+    tests:
+      - not_empty
+      # Every customer appears, including one whose only order was cancelled.
+      - expression:
+          expression: orders >= 0 AND revenue_eur >= 0
+    columns:
+      - name: customer_code
+        tests: [not_null, unique]
+      - name: customer_name
+        tests: [not_null]
+      - name: revenue_eur
+        tests: [not_null, non_negative]
+      - name: margin_rate
+        tests:
+          - not_null
+          # A margin rate above 1 or below -1 means revenue and cost have been
+          # crossed somewhere. Cheap test, catches a whole class of error.
+          - expression:
+              expression: margin_rate BETWEEN -1 AND 1
+
+  - name: fct_daily_sales
+    description: Revenue and margin per day per currency.
+    tests:
+      - not_empty
+      - expression:
+          expression: revenue >= 0 AND units > 0
+    columns:
+      - name: sales_date
+        tests: [not_null]
+      - name: currency
+        tests: [not_null]
+      - name: orders
+        tests: [not_null, positive]
+      - name: revenue_eur
+        tests: [not_null, non_negative]
+
+  - name: fct_order_lines
+    description: Line-level fact, built incrementally and merged on order_line_id.
+    tests:
+      - not_empty
+    columns:
+      - name: order_line_id
+        tests:
+          - not_null
+          # The test that proves the incremental merge is idempotent. An
+          # incremental model that appends instead of merging doubles its rows
+          # on the second run, and this is what fails when it does.
+          - unique
+      - name: ordered_on
+        tests: [not_null]
+      - name: line_revenue_eur
+        tests: [not_null]

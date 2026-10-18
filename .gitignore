@@ -1,0 +1,4 @@
+node_modules/
+warehouse.db
+warehouse.db-*
+*.log
